@@ -1,0 +1,9 @@
+{
+  "id": "com.markdown.60s",
+  "name": "60s",
+  "version": "2.0.0",
+  "author": "Haikure",
+  "description": "每天 60 秒读懂世界，浏览热榜、生活资讯与随身工具。",
+  "icon": "icon.png",
+  "main_qml": "qml/Main.qml"
+}

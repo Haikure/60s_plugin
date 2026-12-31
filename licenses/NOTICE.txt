@@ -1,0 +1,12 @@
+The original code of the 60s plugin is licensed under the GNU General Public
+License, version 3 only (GPL-3.0-only). See ../LICENSE.
+
+The vector outlines in qml/Glyphs.js are from Lucide 0.468.0 (ISC),
+including portions derived from Feather (MIT). See Lucide-ISC.txt and
+Feather-MIT.txt.
+
+The launcher icon is adapted from Google Noto Emoji, U+23F0 Alarm Clock.
+Copyright Google LLC. Licensed under the Apache License, Version 2.0.
+Source: https://github.com/googlefonts/noto-emoji/blob/main/2D/png/512/emoji_u23f0.png
+Changes: trimmed transparent margins, centered and resized for the PenMods launcher.
+See Apache-2.0.txt.

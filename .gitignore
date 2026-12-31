@@ -1,0 +1,7 @@
+/dist/
+/tests/
+/60s.ini
+/60s.ini.lock
+/fonts/
+/*.[tT][tT][fFcC]
+/*.[oO][tT][fF]

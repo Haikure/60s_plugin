@@ -1,0 +1,114 @@
+name: Build and release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      filename: ${{ steps.verify.outputs.filename }}
+      sha256: ${{ steps.verify.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Package the QML plugin
+        run: python3 scripts/package.py
+
+      - name: Verify the PenMods ZIP
+        id: verify
+        shell: python
+        run: |
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          meta = json.loads(Path("metadata.json").read_text())
+          plugin = meta["id"]
+          package = Path("dist") / f"{plugin}-{meta['version']}.zip"
+          required = {
+              "metadata.json", meta["icon"], meta["main_qml"], "LICENSE",
+              "licenses/NOTICE.txt", "licenses/Apache-2.0.txt", "licenses/Lucide-ISC.txt",
+              "licenses/Feather-MIT.txt",
+          }
+          for pattern in ("qml/*.qml", "qml/*.js", "licenses/*.txt"):
+              required.update(path.as_posix() for path in Path(".").glob(pattern))
+          expected = sorted(f"{plugin}/{name}" for name in required)
+          with ZipFile(package) as archive:
+              if sorted(archive.namelist()) != expected:
+                  raise SystemExit("ZIP contents differ from the expected plugin files")
+              for entry in archive.infolist():
+                  if not entry.file_size:
+                      raise SystemExit(f"Empty ZIP entry: {entry.filename}")
+              if json.loads(archive.read(f"{plugin}/metadata.json")) != meta:
+                  raise SystemExit("Packaged metadata differs from metadata.json")
+              corrupt = archive.testzip()
+              if corrupt:
+                  raise SystemExit(f"Corrupt ZIP entry: {corrupt}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"filename={package.name}", file=output)
+              print(f"path={package.as_posix()}", file=output)
+              print(f"sha256={hashlib.sha256(package.read_bytes()).hexdigest()}", file=output)
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: penmods-package
+          path: ${{ steps.verify.outputs.path }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  release:
+    needs: build
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: penmods-package
+          path: release-assets
+
+      - name: Verify the release notes and downloaded ZIP
+        shell: bash
+        env:
+          FILENAME: ${{ needs.build.outputs.filename }}
+          EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          grep -q '[^[:space:]]' CHANGELOG.md || {
+            echo 'The tagged commit needs a nonempty CHANGELOG.md' >&2
+            exit 1
+          }
+          shopt -s nullglob dotglob
+          files=(release-assets/*)
+          asset="release-assets/$FILENAME"
+          [[ ${#files[@]} -eq 1 && -f "$asset" && -s "$asset" ]]
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$asset" | sha256sum --check --strict
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          body_path: CHANGELOG.md
+          generate_release_notes: false
+          fail_on_unmatched_files: true
+          files: release-assets/${{ needs.build.outputs.filename }}
